@@ -37,7 +37,7 @@ const TIME_SLOTS = [
 ];
 
 const GAS_TEMPLATE_CODE = `// Google Apps Script สำหรับ Prunai sportcenter&health
-// 1. เก็บข้อมูลการจองลง Google Sheet (Bookings)
+// 1. เก็บข้อมูลการจองลง Google Sheet (Bookings) พร้อมป้องกันจองซ้ำด้วย LockService
 // 2. เก็บข้อมูลสมาชิกและการล็อกอิน Google ลง Google Sheet (Users) พร้อมตรวจจับการล็อกอินค้างไว้
 // 3. เก็บไฟล์สลิปที่ย่อขนาดแล้ว (WebP/JPEG) ลง Google Drive
 // 4. ส่งอีเมลแจ้งเตือนผู้จองอัตโนมัติเมื่อแอดมินอนุมัติหรือปฏิเสธ
@@ -83,25 +83,50 @@ function doPost(e) {
     const sheet = getOrCreateSheet(ss, SHEET_BOOKINGS, BOOKING_HEADERS);
 
     if (data.action === 'create') {
-      let slipUrl = '';
-      if (data.slipBase64) {
-        slipUrl = saveSlipToDrive(data.slipBase64, data.id);
+      const lock = LockService.getScriptLock();
+      lock.waitLock(10000);
+      try {
+        const targetDate = formatDateYMD(data.date);
+        const requestedSlots = Array.isArray(data.slots) ? data.slots.map(String) : [];
+        const existingRows = sheet.getDataRange().getValues();
+        for (let i = 1; i < existingRows.length; i++) {
+          const rowDate = formatDateYMD(existingRows[i][1]);
+          const rowStatus = String(existingRows[i][6] || '').trim().toLowerCase();
+          if (rowDate === targetDate && rowStatus !== 'cancelled') {
+            let rowSlots = [];
+            try { rowSlots = JSON.parse(existingRows[i][2]); } catch (err) {}
+            if (Array.isArray(rowSlots) && rowSlots.some(s => requestedSlots.indexOf(String(s)) !== -1)) {
+              return jsonOut({
+                ok: false,
+                error: 'ช่วงเวลาที่เลือกมีผู้จองแล้วหรือกำลังรอแอดมินตรวจสอบ กรุณาเลือกรอบอื่น'
+              });
+            }
+          }
+        }
+
+        let slipUrl = '';
+        if (data.slipBase64) {
+          slipUrl = saveSlipToDrive(data.slipBase64, data.id);
+        }
+        sheet.appendRow([
+          data.id, "'" + targetDate, JSON.stringify(requestedSlots), data.name,
+          data.phone, data.amount, data.status || 'pending', slipUrl,
+          data.note || '', data.userEmail || '', new Date().toISOString()
+        ]);
+        return jsonOut({ ok: true, slipUrl: slipUrl });
+      } finally {
+        lock.releaseLock();
       }
-      sheet.appendRow([
-        data.id, data.date, JSON.stringify(data.slots), data.name,
-        data.phone, data.amount, data.status || 'pending', slipUrl,
-        data.note || '', data.userEmail || '', new Date().toISOString()
-      ]);
-      return jsonOut({ ok: true, slipUrl: slipUrl });
     }
 
     if (data.action === 'update') {
       const rows = sheet.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
         if (rows[i][0] === data.id) {
-          const prevStatus = rows[i][6];
+          const prevStatus = String(rows[i][6] || '').trim().toLowerCase();
           const targetEmail = data.userEmail || rows[i][9];
-          sheet.getRange(i + 1, 2).setValue(data.date);
+          const formattedDate = formatDateYMD(data.date);
+          sheet.getRange(i + 1, 2).setValue("'" + formattedDate);
           sheet.getRange(i + 1, 3).setValue(JSON.stringify(data.slots));
           sheet.getRange(i + 1, 4).setValue(data.name);
           sheet.getRange(i + 1, 5).setValue(data.phone);
@@ -109,7 +134,7 @@ function doPost(e) {
           sheet.getRange(i + 1, 7).setValue(data.status);
           sheet.getRange(i + 1, 9).setValue(data.note || '');
           if ((data.notifyEmail || prevStatus !== data.status) && targetEmail && (data.status === 'approved' || data.status === 'cancelled')) {
-            sendStatusEmail(targetEmail, data.name, data.date, data.slots, data.amount, data.status, data.note || '');
+            sendStatusEmail(targetEmail, data.name, formattedDate, data.slots, data.amount, data.status, data.note || '');
           }
           return jsonOut({ ok: true, emailed: Boolean(targetEmail) });
         }
@@ -235,6 +260,20 @@ function doPost(e) {
   return jsonOut({ ok: false, error: 'Action failed' });
 }
 
+function formatDateYMD(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Bangkok', 'yyyy-MM-dd');
+  }
+  const s = String(val).trim();
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;
+  const parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    return Utilities.formatDate(parsed, 'Asia/Bangkok', 'yyyy-MM-dd');
+  }
+  return s.slice(0, 10);
+}
+
 function hashPassword(pw) {
   const raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pw, Utilities.Charset.UTF_8);
   return raw.map(b => ('0' + ((b + 256) % 256).toString(16)).slice(-2)).join('');
@@ -287,7 +326,13 @@ function sheetToObjects(sheet) {
   const headers = rows[0];
   return rows.slice(1).map(r => {
     const obj = {};
-    headers.forEach((h, idx) => obj[h] = r[idx]);
+    headers.forEach((h, idx) => {
+      if (h === 'date') {
+        obj[h] = formatDateYMD(r[idx]);
+      } else {
+        obj[h] = r[idx];
+      }
+    });
     if (typeof obj.slots === 'string') {
       try { obj.slots = JSON.parse(obj.slots); } catch(e) { obj.slots = []; }
     }
@@ -335,6 +380,21 @@ function saveStorage(key, value) {
   } catch {
     // Ignore storage errors
   }
+}
+
+function normalizeDateYMD(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(d);
+    } catch {
+      return s.slice(0, 10);
+    }
+  }
+  return s.slice(0, 10);
 }
 
 function formatDateThai(dateStr) {
@@ -550,14 +610,15 @@ export default function App() {
     setIsLoadingBookings(true);
     try {
       const sep = backendConfig.gasUrl.includes('?') ? '&' : '?';
-      const res = await fetch(`${backendConfig.gasUrl}${sep}action=list`);
+      const res = await fetch(`${backendConfig.gasUrl}${sep}action=list&_t=${Date.now()}`);
       const json = await res.json();
       if (json && json.ok && Array.isArray(json.bookings)) {
         const normalized = json.bookings
           .map((b) => ({
             ...b,
-            date: String(b.date || '').slice(0, 10),
-            slots: Array.isArray(b.slots) ? b.slots : [],
+            date: normalizeDateYMD(b.date),
+            status: String(b.status || 'pending').trim().toLowerCase(),
+            slots: (Array.isArray(b.slots) ? b.slots : []).map(String),
             amount: Number(b.amount || 0)
           }))
           .reverse();
@@ -724,10 +785,14 @@ export default function App() {
   };
 
   const getSlotStatus = (date, slotId) => {
+    const targetDate = normalizeDateYMD(date);
     const match = bookings.find(
-      (b) => b.date === date && b.status !== 'cancelled' && b.slots.includes(slotId)
+      (b) =>
+        normalizeDateYMD(b.date) === targetDate &&
+        String(b.status || '').trim().toLowerCase() !== 'cancelled' &&
+        (Array.isArray(b.slots) ? b.slots : []).map(String).includes(String(slotId))
     );
-    return match ? match.status : 'available';
+    return match ? String(match.status || 'pending').trim().toLowerCase() : 'available';
   };
 
   const toggleSlot = (slotId) => {
@@ -821,6 +886,13 @@ export default function App() {
 
     if (backendConfig.gasUrl) {
       const result = await syncToBackend('create', { ...newBooking, slipBase64: slipData });
+      if (result && !result.ok) {
+        setIsSubmitting(false);
+        setSelectedSlots([]);
+        notify(result.error || 'ช่วงเวลานี้ถูกจองไปแล้ว กรุณาเลือกรอบอื่น', 'error');
+        fetchBookingsFromSheet();
+        return;
+      }
       if (result && result.slipUrl) {
         newBooking.slipUrl = result.slipUrl;
       }
@@ -1578,7 +1650,7 @@ export default function App() {
                   </div>
                   <div>
                     <label htmlFor="slip-input" className="block text-sm font-semibold text-stone-800 mb-1">
-                      แนบสลิปการโอนเงิน (ย่อไฟล์อัตโนมัติลง Google Drive) *
+                      แนบสลิปการโอนเงิน*
                     </label>
                     <input
                       id="slip-input"
