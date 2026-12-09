@@ -18,7 +18,8 @@ import {
   XCircle,
   RefreshCw,
   ExternalLink,
-  Menu
+  Menu,
+  Users
 } from 'lucide-react';
 
 const PRICE_PER_HOUR = 100;
@@ -35,73 +36,208 @@ const TIME_SLOTS = [
   { id: '23:00', label: '23:00 - 00:00 น.' }
 ];
 
-const GAS_TEMPLATE_CODE = `// วางโค้ดนี้ใน Google Apps Script (Extensions > Apps Script)
+const GAS_TEMPLATE_CODE = `// Google Apps Script สำหรับ Prunai sportcenter&health
+// 1. เก็บข้อมูลการจองลง Google Sheet (Bookings)
+// 2. เก็บข้อมูลสมาชิกและการล็อกอิน Google ลง Google Sheet (Users) พร้อมตรวจจับการล็อกอินค้างไว้
+// 3. เก็บไฟล์สลิปที่ย่อขนาดแล้ว (WebP/JPEG) ลง Google Drive
+// 4. ส่งอีเมลแจ้งเตือนผู้จองอัตโนมัติเมื่อแอดมินอนุมัติหรือปฏิเสธ
+
 const SHEET_BOOKINGS = 'Bookings';
+const SHEET_USERS = 'Users';
 const DRIVE_FOLDER_NAME = 'Prunai_Football_Slips';
+
+const BOOKING_HEADERS = [
+  'id', 'date', 'slots', 'name', 'phone', 'amount', 'status', 'slipUrl', 'note', 'userEmail', 'createdAt'
+];
+const USER_HEADERS = [
+  'id', 'name', 'email', 'phone', 'passwordHash', 'provider', 'role', 'status', 'createdAt', 'lastLoginAt', 'lastActiveAt'
+];
 
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || 'list';
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+
   if (action === 'list') {
-    const sheet = getOrCreateSheet(ss, SHEET_BOOKINGS, [
-      'id', 'date', 'slots', 'name', 'phone', 'amount', 'status', 'slipUrl', 'note', 'userEmail', 'createdAt'
-    ]);
+    const sheet = getOrCreateSheet(ss, SHEET_BOOKINGS, BOOKING_HEADERS);
     return jsonOut({ ok: true, bookings: sheetToObjects(sheet) });
   }
+
+  if (action === 'listUsers') {
+    const sheet = getOrCreateSheet(ss, SHEET_USERS, USER_HEADERS);
+    const users = sheetToObjects(sheet).map(u => {
+      delete u.passwordHash;
+      return u;
+    });
+    return jsonOut({ ok: true, users: users });
+  }
+
   return jsonOut({ ok: false, error: 'Unknown action' });
 }
 
 function doPost(e) {
   const data = JSON.parse(e.postData.contents);
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = getOrCreateSheet(ss, SHEET_BOOKINGS, [
-    'id', 'date', 'slots', 'name', 'phone', 'amount', 'status', 'slipUrl', 'note', 'userEmail', 'createdAt'
-  ]);
 
-  if (data.action === 'create') {
-    let slipUrl = '';
-    if (data.slipBase64) {
-      slipUrl = saveSlipToDrive(data.slipBase64, data.id);
+  // --- Booking Actions ---
+  if (data.action === 'create' || data.action === 'update' || data.action === 'delete') {
+    const sheet = getOrCreateSheet(ss, SHEET_BOOKINGS, BOOKING_HEADERS);
+
+    if (data.action === 'create') {
+      let slipUrl = '';
+      if (data.slipBase64) {
+        slipUrl = saveSlipToDrive(data.slipBase64, data.id);
+      }
+      sheet.appendRow([
+        data.id, data.date, JSON.stringify(data.slots), data.name,
+        data.phone, data.amount, data.status || 'pending', slipUrl,
+        data.note || '', data.userEmail || '', new Date().toISOString()
+      ]);
+      return jsonOut({ ok: true, slipUrl: slipUrl });
     }
-    sheet.appendRow([
-      data.id, data.date, JSON.stringify(data.slots), data.name,
-      data.phone, data.amount, data.status || 'pending', slipUrl,
-      data.note || '', data.userEmail || '', new Date().toISOString()
-    ]);
-    return jsonOut({ ok: true, slipUrl: slipUrl });
-  }
 
-  if (data.action === 'update') {
-    const rows = sheet.getDataRange().getValues();
-    for (let i = 1; i < rows.length; i++) {
-      if (rows[i][0] === data.id) {
-        const prevStatus = rows[i][6];
-        const targetEmail = data.userEmail || rows[i][9];
-        sheet.getRange(i + 1, 2).setValue(data.date);
-        sheet.getRange(i + 1, 3).setValue(JSON.stringify(data.slots));
-        sheet.getRange(i + 1, 4).setValue(data.name);
-        sheet.getRange(i + 1, 5).setValue(data.phone);
-        sheet.getRange(i + 1, 6).setValue(data.amount);
-        sheet.getRange(i + 1, 7).setValue(data.status);
-        sheet.getRange(i + 1, 9).setValue(data.note || '');
-        if ((data.notifyEmail || prevStatus !== data.status) && targetEmail && (data.status === 'approved' || data.status === 'cancelled')) {
-          sendStatusEmail(targetEmail, data.name, data.date, data.slots, data.amount, data.status, data.note || '');
+    if (data.action === 'update') {
+      const rows = sheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (rows[i][0] === data.id) {
+          const prevStatus = rows[i][6];
+          const targetEmail = data.userEmail || rows[i][9];
+          sheet.getRange(i + 1, 2).setValue(data.date);
+          sheet.getRange(i + 1, 3).setValue(JSON.stringify(data.slots));
+          sheet.getRange(i + 1, 4).setValue(data.name);
+          sheet.getRange(i + 1, 5).setValue(data.phone);
+          sheet.getRange(i + 1, 6).setValue(data.amount);
+          sheet.getRange(i + 1, 7).setValue(data.status);
+          sheet.getRange(i + 1, 9).setValue(data.note || '');
+          if ((data.notifyEmail || prevStatus !== data.status) && targetEmail && (data.status === 'approved' || data.status === 'cancelled')) {
+            sendStatusEmail(targetEmail, data.name, data.date, data.slots, data.amount, data.status, data.note || '');
+          }
+          return jsonOut({ ok: true, emailed: Boolean(targetEmail) });
         }
-        return jsonOut({ ok: true, emailed: Boolean(targetEmail) });
       }
     }
+
+    if (data.action === 'delete') {
+      const rows = sheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (rows[i][0] === data.id) {
+          sheet.deleteRow(i + 1);
+          return jsonOut({ ok: true });
+        }
+      }
+    }
+    return jsonOut({ ok: false, error: 'Booking action failed' });
   }
 
-  if (data.action === 'delete') {
-    const rows = sheet.getDataRange().getValues();
+  // --- User & Session Actions ---
+  const userSheet = getOrCreateSheet(ss, SHEET_USERS, USER_HEADERS);
+  const nowIso = new Date().toISOString();
+
+  if (data.action === 'register') {
+    const email = String(data.email || '').trim().toLowerCase();
+    const phone = String(data.phone || '').replace(/[^0-9]/g, '');
+    const rows = userSheet.getDataRange().getValues();
     for (let i = 1; i < rows.length; i++) {
-      if (rows[i][0] === data.id) {
-        sheet.deleteRow(i + 1);
-        return jsonOut({ ok: true });
+      if (String(rows[i][2]).toLowerCase() === email) {
+        return jsonOut({ ok: false, error: 'อีเมลนี้ถูกลงทะเบียนใช้งานแล้ว' });
+      }
+      if (phone && String(rows[i][3]).replace(/[^0-9]/g, '') === phone) {
+        return jsonOut({ ok: false, error: 'เบอร์โทรศัพท์นี้ถูกลงทะเบียนใช้งานแล้ว' });
       }
     }
+    const id = data.id || ('u-' + Date.now());
+    const pwHash = hashPassword(data.password || '');
+    userSheet.appendRow([
+      id, data.name, email, phone, pwHash, 'local', 'user', 'online', nowIso, nowIso, nowIso
+    ]);
+    return jsonOut({
+      ok: true,
+      user: { id: id, name: data.name, email: email, phone: phone, provider: 'local', role: 'user', status: 'online' }
+    });
   }
+
+  if (data.action === 'login') {
+    const identifier = String(data.identifier || '').trim().toLowerCase();
+    const identifierDigits = identifier.replace(/[^0-9]/g, '');
+    const pwHash = hashPassword(data.password || '');
+    const rows = userSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const rowEmail = String(rows[i][2] || '').toLowerCase();
+      const rowPhone = String(rows[i][3] || '').replace(/[^0-9]/g, '');
+      const matchId = (rowEmail && rowEmail === identifier) || (identifierDigits && rowPhone === identifierDigits);
+      if (matchId && rows[i][4] === pwHash) {
+        userSheet.getRange(i + 1, 8).setValue('online');
+        userSheet.getRange(i + 1, 10).setValue(nowIso);
+        userSheet.getRange(i + 1, 11).setValue(nowIso);
+        return jsonOut({
+          ok: true,
+          user: {
+            id: rows[i][0],
+            name: rows[i][1],
+            email: rows[i][2],
+            phone: String(rows[i][3] || ''),
+            provider: rows[i][5] || 'local',
+            role: rows[i][6] || 'user',
+            status: 'online'
+          }
+        });
+      }
+    }
+    return jsonOut({ ok: false, error: 'อีเมล/เบอร์โทร หรือรหัสผ่านไม่ถูกต้อง' });
+  }
+
+  if (data.action === 'googleLogin') {
+    const email = String(data.email || '').trim().toLowerCase();
+    const rows = userSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][2] || '').toLowerCase() === email) {
+        userSheet.getRange(i + 1, 2).setValue(data.name || rows[i][1]);
+        userSheet.getRange(i + 1, 8).setValue('online');
+        userSheet.getRange(i + 1, 10).setValue(nowIso);
+        userSheet.getRange(i + 1, 11).setValue(nowIso);
+        return jsonOut({
+          ok: true,
+          user: {
+            id: rows[i][0],
+            name: data.name || rows[i][1],
+            email: email,
+            phone: String(rows[i][3] || ''),
+            provider: 'google',
+            role: rows[i][6] || 'user',
+            status: 'online'
+          }
+        });
+      }
+    }
+    const id = data.id || ('u-google-' + Date.now());
+    userSheet.appendRow([
+      id, data.name || email, email, '', '', 'google', 'user', 'online', nowIso, nowIso, nowIso
+    ]);
+    return jsonOut({
+      ok: true,
+      user: { id: id, name: data.name || email, email: email, phone: '', provider: 'google', role: 'user', status: 'online' }
+    });
+  }
+
+  if (data.action === 'heartbeat' || data.action === 'logout') {
+    const email = String(data.email || '').trim().toLowerCase();
+    const nextStatus = data.action === 'logout' ? 'offline' : 'online';
+    const rows = userSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][2] || '').toLowerCase() === email) {
+        userSheet.getRange(i + 1, 8).setValue(nextStatus);
+        userSheet.getRange(i + 1, 11).setValue(nowIso);
+        return jsonOut({ ok: true, status: nextStatus });
+      }
+    }
+    return jsonOut({ ok: true, status: nextStatus });
+  }
+
   return jsonOut({ ok: false, error: 'Action failed' });
+}
+
+function hashPassword(pw) {
+  const raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pw, Utilities.Charset.UTF_8);
+  return raw.map(b => ('0' + ((b + 256) % 256).toString(16)).slice(-2)).join('');
 }
 
 function saveSlipToDrive(base64Data, fileId) {
@@ -161,7 +297,8 @@ function sheetToObjects(sheet) {
 
 function jsonOut(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}`;
+}
+`;
 
 const DEFAULT_ADMIN_USERS = [
   {
@@ -378,6 +515,9 @@ export default function App() {
   const [adminSearch, setAdminSearch] = useState('');
   const [adminFilterDate, setAdminFilterDate] = useState('');
   const [adminFilterStatus, setAdminFilterStatus] = useState('all');
+  const [remoteUsers, setRemoteUsers] = useState([]);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  const [adminUserSearch, setAdminUserSearch] = useState('');
 
   // Backend form state
   const [gasUrlInput, setGasUrlInput] = useState(backendConfig.gasUrl || '');
@@ -449,9 +589,42 @@ export default function App() {
     favicon.href = PRUNAI_LOGO_URL;
   }, []);
 
+  const fetchUsersFromSheet = useCallback(async () => {
+    if (!backendConfig.gasUrl) return;
+    setIsLoadingUsers(true);
+    try {
+      const sep = backendConfig.gasUrl.includes('?') ? '&' : '?';
+      const res = await fetch(`${backendConfig.gasUrl}${sep}action=listUsers`);
+      const json = await res.json();
+      if (json && json.ok && Array.isArray(json.users)) {
+        setRemoteUsers([...json.users].reverse());
+      }
+    } catch {
+      // Ignore silent fetch error
+    } finally {
+      setIsLoadingUsers(false);
+    }
+  }, [backendConfig.gasUrl]);
+
   useEffect(() => {
     fetchBookingsFromSheet();
-  }, [fetchBookingsFromSheet]);
+    fetchUsersFromSheet();
+  }, [fetchBookingsFromSheet, fetchUsersFromSheet]);
+
+  // Active session heartbeat (detects users who stay logged in)
+  useEffect(() => {
+    if (!currentUser?.email || !backendConfig.gasUrl) return;
+    const sendHeartbeat = () => {
+      fetch(backendConfig.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'heartbeat', email: currentUser.email })
+      }).catch(() => {});
+    };
+    sendHeartbeat();
+    const timer = setInterval(sendHeartbeat, 60000);
+    return () => clearInterval(timer);
+  }, [currentUser?.email, backendConfig.gasUrl]);
 
   useEffect(() => {
     saveStorage('prunai_current_user', currentUser);
@@ -487,13 +660,13 @@ export default function App() {
       container.innerHTML = '';
       window.google.accounts.id.initialize({
         client_id: backendConfig.clientId,
-        callback: (response) => {
+        callback: async (response) => {
           const payload = decodeJwtPayload(response.credential);
           if (!payload || !payload.email) {
             notify('ไม่สามารถอ่านข้อมูลบัญชี Google ได้', 'error');
             return;
           }
-          const gUser = {
+          let gUser = {
             id: 'u-google-' + payload.sub,
             name: payload.name || payload.email,
             email: payload.email,
@@ -501,6 +674,13 @@ export default function App() {
             role: 'user',
             provider: 'google'
           };
+          if (backendConfig.gasUrl) {
+            const res = await syncToBackend('googleLogin', gUser);
+            if (res && res.ok && res.user) {
+              gUser = res.user;
+            }
+            fetchUsersFromSheet();
+          }
           setCurrentUser(gUser);
           setShowAuthModal(false);
           notify(`เข้าสู่ระบบด้วย Google (${gUser.email}) สำเร็จ`, 'success');
@@ -656,7 +836,7 @@ export default function App() {
     notify('ส่งคำขอจองสนามเรียบร้อย รอเจ้าหน้าที่ตรวจสอบสลิป', 'success');
   };
 
-  const handleLocalLogin = (e) => {
+  const handleLocalLogin = async (e) => {
     e.preventDefault();
     const identifier = loginIdentifier.trim();
     const errs = {};
@@ -670,11 +850,24 @@ export default function App() {
     if (Object.keys(errs).length > 0) return;
 
     const normalizedId = isValidThaiPhone(identifier) ? normalizePhone(identifier) : identifier.toLowerCase();
-    const found = users.find(
-      (u) =>
-        (String(u.email || '').toLowerCase() === normalizedId || normalizePhone(u.phone) === normalizedId) &&
-        u.password === loginPassword
-    );
+    let found = null;
+
+    if (backendConfig.gasUrl) {
+      const res = await syncToBackend('login', { identifier: normalizedId, password: loginPassword });
+      if (res && res.ok && res.user) {
+        found = res.user;
+        fetchUsersFromSheet();
+      }
+    }
+
+    if (!found) {
+      found = users.find(
+        (u) =>
+          (String(u.email || '').toLowerCase() === normalizedId || normalizePhone(u.phone) === normalizedId) &&
+          u.password === loginPassword
+      );
+    }
+
     if (!found) {
       setAuthErrors({ loginGeneral: 'อีเมล/เบอร์โทร หรือรหัสผ่านไม่ถูกต้อง' });
       notify('อีเมล/เบอร์โทร หรือรหัสผ่านไม่ถูกต้อง', 'error');
@@ -688,7 +881,7 @@ export default function App() {
     notify(`ยินดีต้อนรับ ${found.name}`, 'success');
   };
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     const email = regEmail.trim().toLowerCase();
     const phone = normalizePhone(regPhone);
@@ -706,19 +899,11 @@ export default function App() {
     if (!regPassword || regPassword.length < 6 || /\s/.test(regPassword)) {
       errs.regPw = 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร และห้ามมีช่องว่าง';
     }
-    if (Object.keys(errs).length === 0) {
-      if (users.some((u) => String(u.email || '').toLowerCase() === email)) {
-        errs.regEmail = 'อีเมลนี้ถูกลงทะเบียนใช้งานแล้ว';
-      }
-      if (users.some((u) => normalizePhone(u.phone) === phone)) {
-        errs.regPhone = 'เบอร์โทรศัพท์นี้ถูกลงทะเบียนใช้งานแล้ว';
-      }
-    }
 
     setAuthErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
-    const newUser = {
+    let newUser = {
       id: 'u-' + Date.now(),
       name: regName.trim(),
       phone,
@@ -727,8 +912,23 @@ export default function App() {
       role: 'user',
       provider: 'local'
     };
+
+    if (backendConfig.gasUrl) {
+      const res = await syncToBackend('register', newUser);
+      if (res && !res.ok) {
+        const msg = res.error || 'ไม่สามารถสมัครสมาชิกได้';
+        setAuthErrors({ regEmail: msg });
+        notify(msg, 'error');
+        return;
+      }
+      if (res && res.ok && res.user) {
+        newUser = res.user;
+      }
+      fetchUsersFromSheet();
+    }
+
     setAuthErrors({});
-    setUsers((prev) => [...prev, newUser]);
+    setUsers((prev) => [...prev.filter((u) => u.email !== email), newUser]);
     setCurrentUser(newUser);
     setShowAuthModal(false);
     setRegName('');
@@ -738,9 +938,14 @@ export default function App() {
     notify('สมัครสมาชิกและเข้าสู่ระบบสำเร็จ', 'success');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const email = currentUser?.email;
     setCurrentUser(null);
     if (currentView === 'admin') setCurrentView('booking');
+    if (email && backendConfig.gasUrl) {
+      await syncToBackend('logout', { email });
+      fetchUsersFromSheet();
+    }
     notify('ออกจากระบบเรียบร้อยแล้ว');
   };
 
@@ -900,15 +1105,34 @@ export default function App() {
     });
   }, [bookings, adminSearch, adminFilterDate, adminFilterStatus]);
 
+  const isUserOnline = (u) => {
+    if (!u || u.status !== 'online' || !u.lastActiveAt) return false;
+    const diffMs = Date.now() - new Date(u.lastActiveAt).getTime();
+    return diffMs >= 0 && diffMs <= 5 * 60 * 1000;
+  };
+
   const adminStats = useMemo(() => {
     return {
       total: bookings.length,
       pending: bookings.filter((b) => b.status === 'pending').length,
       revenue: bookings
         .filter((b) => b.status === 'approved')
-        .reduce((sum, b) => sum + Number(b.amount || 0), 0)
+        .reduce((sum, b) => sum + Number(b.amount || 0), 0),
+      onlineUsers: remoteUsers.filter(isUserOnline).length,
+      totalUsers: remoteUsers.length
     };
-  }, [bookings]);
+  }, [bookings, remoteUsers]);
+
+  const filteredRemoteUsers = useMemo(() => {
+    const q = adminUserSearch.trim().toLowerCase();
+    if (!q) return remoteUsers;
+    return remoteUsers.filter(
+      (u) =>
+        String(u.name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.phone || '').toLowerCase().includes(q)
+    );
+  }, [remoteUsers, adminUserSearch]);
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -1536,7 +1760,7 @@ export default function App() {
             ) : (
               <>
                 {/* Stats */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="bg-white border border-stone-300 rounded p-4">
                     <div className="text-xs text-stone-500">รายการจองทั้งหมด</div>
                     <div className="text-2xl font-bold text-stone-900 mt-1">{adminStats.total} รายการ</div>
@@ -1551,11 +1775,17 @@ export default function App() {
                       {adminStats.revenue.toLocaleString()} บาท
                     </div>
                   </div>
+                  <div className="bg-white border border-stone-300 rounded p-4">
+                    <div className="text-xs text-stone-500">ผู้ใช้งานทั้งหมด / ล็อกอินค้างไว้</div>
+                    <div className="text-2xl font-bold text-stone-900 mt-1">
+                      {adminStats.totalUsers} <span className="text-sm font-semibold text-emerald-700">({adminStats.onlineUsers} ออนไลน์)</span>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Admin Subtabs */}
                 <div className="flex items-center justify-between flex-wrap gap-3">
-                  <div className="flex gap-2 bg-stone-200 p-1 rounded text-sm">
+                  <div className="flex flex-wrap gap-2 bg-stone-200 p-1 rounded text-sm">
                     <button
                       type="button"
                       onClick={() => setAdminTab('bookings')}
@@ -1564,6 +1794,18 @@ export default function App() {
                       }`}
                     >
                       จัดการรายการจอง
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminTab('users');
+                        fetchUsersFromSheet();
+                      }}
+                      className={`px-3 py-1.5 rounded font-medium inline-flex items-center gap-1.5 ${
+                        adminTab === 'users' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-700'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5" /> รายชื่อผู้ใช้งาน ({remoteUsers.length})
                     </button>
                     <button
                       type="button"
@@ -1578,10 +1820,13 @@ export default function App() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={fetchBookingsFromSheet}
+                      onClick={() => {
+                        fetchBookingsFromSheet();
+                        fetchUsersFromSheet();
+                      }}
                       className="text-xs border border-stone-400 bg-white hover:bg-stone-100 px-3 py-1.5 rounded font-medium inline-flex items-center gap-1"
                     >
-                      <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBookings ? 'animate-spin' : ''}`} /> ซิงค์ข้อมูลล่าสุด
+                      <RefreshCw className={`w-3.5 h-3.5 ${(isLoadingBookings || isLoadingUsers) ? 'animate-spin' : ''}`} /> ซิงค์ข้อมูลล่าสุด
                     </button>
                     <div
                       className={`text-xs px-2.5 py-1.5 rounded border font-medium ${
@@ -1759,6 +2004,84 @@ export default function App() {
                         </div>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {/* Admin Tab: Users & Active Sessions */}
+                {adminTab === 'users' && (
+                  <div className="bg-white border border-stone-300 rounded p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-base font-bold text-stone-900">รายชื่อสมาชิกและผู้ที่ล็อกอินค้างไว้</h3>
+                        <p className="text-xs text-stone-500">
+                          ข้อมูลจาก Google Sheet (แท็บ Users) • ตรวจจับสถานะออนไลน์อัตโนมัติทุก 1 นาที
+                        </p>
+                      </div>
+                      <input
+                        type="text"
+                        value={adminUserSearch}
+                        onChange={(e) => setAdminUserSearch(e.target.value)}
+                        placeholder="ค้นหาชื่อ / อีเมล / เบอร์โทร..."
+                        className="w-full sm:w-64 text-sm border border-stone-400 rounded px-3 py-1.5"
+                      />
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm text-left border-collapse">
+                        <thead>
+                          <tr className="border-b-2 border-stone-300 text-stone-600 text-xs uppercase bg-stone-50">
+                            <th className="py-2.5 px-3">ชื่อ-นามสกุล</th>
+                            <th className="py-2.5 px-3">อีเมล / เบอร์โทร</th>
+                            <th className="py-2.5 px-3">ช่องทาง</th>
+                            <th className="py-2.5 px-3">สถานะปัจจุบัน</th>
+                            <th className="py-2.5 px-3">ใช้งานล่าสุด</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-200">
+                          {filteredRemoteUsers.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-8 text-center text-stone-500">
+                                ยังไม่มีข้อมูลผู้ใช้งานใน Google Sheet (กรุณาอัปเดตและ Deploy Code.gs ใหม่)
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredRemoteUsers.map((u) => {
+                              const online = isUserOnline(u);
+                              return (
+                                <tr key={u.id || u.email} className="hover:bg-stone-50">
+                                  <td className="py-3 px-3 font-semibold text-stone-900">{u.name}</td>
+                                  <td className="py-3 px-3">
+                                    <div className="text-stone-800">{u.email}</div>
+                                    {u.phone && <div className="text-xs text-stone-500">{u.phone}</div>}
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <span className="text-xs px-2 py-0.5 rounded border border-stone-300 bg-stone-50 font-medium">
+                                      {u.provider === 'google' ? 'บัญชี Google' : 'สมัครสมาชิก'}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    {online ? (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-700/30 text-emerald-900 text-xs font-semibold">
+                                        <span className="w-2 h-2 rounded-full bg-emerald-600" /> ออนไลน์ (ล็อกอินค้างไว้)
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-stone-100 border border-stone-300 text-stone-600 text-xs font-medium">
+                                        ออฟไลน์
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3 text-xs text-stone-600">
+                                    {u.lastActiveAt
+                                      ? new Date(u.lastActiveAt).toLocaleString('th-TH')
+                                      : '-'}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
 
