@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, Clock3, LogIn, LogOut, Pencil, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { getActionErrorMessage } from './action-error.mjs';
 import './App.css';
 
 const GAS_URL =
@@ -42,7 +43,7 @@ async function postAction(action, data = {}) {
     });
     const result = await response.json();
     if (!response.ok || !result.ok) {
-      throw new Error(result.error || 'เชื่อมต่อระบบไม่สำเร็จ');
+      throw new Error(getActionErrorMessage(result.error));
     }
     return result;
   } catch (error) {
@@ -198,7 +199,7 @@ export default function App() {
       const result = await response.json();
       if (requestId !== availabilityRequestId.current) return;
       if (!response.ok || !result.ok || result.date !== requestedDate || !Array.isArray(result.bookings)) {
-        throw new Error(result.error || 'โหลดตารางสนามไม่สำเร็จ');
+        throw new Error(getActionErrorMessage(result.error, 'โหลดตารางสนามไม่สำเร็จ'));
       }
       setAvailability(result.bookings);
       setAvailabilityDate(requestedDate);
@@ -396,7 +397,7 @@ export default function App() {
     <div className="app-shell">
       <header className="site-header">
         <a className="brand" href="#availability" onClick={() => setPage('availability')}>
-          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="brand-mark" />
+          <img src={`${import.meta.env.BASE_URL}logo-prunai.png`} alt="" className="brand-mark" />
           <span>
             <strong>สนามฟุตบอลพรุใน</strong>
             <small>Prunai sportcenter&amp;health · เทศบาลตำบลพรุใน</small>
@@ -429,8 +430,8 @@ export default function App() {
                 <h1 id="page-title">ตารางสนาม</h1>
                 <p className="date-line">{formatThaiDate(selectedDate)}</p>
               </div>
-              <div className="availability-tools">
-                <label className="date-picker-label" htmlFor="availability-date">เลือกวันที่</label>
+                <div className="availability-tools">
+                  <label className="date-picker-label" htmlFor="availability-date">เลือกวันที่</label>
                 <input
                   id="availability-date"
                   className="date-picker"
@@ -460,80 +461,86 @@ export default function App() {
               <span className="live-indicator"><i /> อัปเดตอัตโนมัติ</span>
             </div>
 
-            {availabilityError && (
-              <div className="alert alert-error" role="alert">
-                <strong>ไม่สามารถโหลดตารางล่าสุดได้</strong>
-                <span>
-                  {availabilityError}
-                  {hasAvailabilitySnapshot
-                    ? ' · กำลังแสดงข้อมูลที่โหลดได้ล่าสุด'
-                    : ' · กรุณาลองอัปเดตอีกครั้งก่อนเดินทางมาใช้สนาม'}
-                </span>
-              </div>
-            )}
+            <div className="availability-grid">
+              <div className="availability-column">
+                {availabilityError && (
+                  <div className="alert alert-error" role="alert">
+                    <strong>ไม่สามารถโหลดตารางล่าสุดได้</strong>
+                    <span>
+                      {availabilityError}
+                      {hasAvailabilitySnapshot
+                        ? ' · กำลังแสดงข้อมูลที่โหลดได้ล่าสุด'
+                        : ' · กรุณาลองอัปเดตอีกครั้งก่อนเดินทางมาใช้สนาม'}
+                    </span>
+                  </div>
+                )}
 
-            {isLoadingAvailability ? (
-              <div className="loading-panel" role="status">กำลังโหลดตารางสนาม…</div>
-            ) : (
-              <div className="schedule" aria-label="สถานะสนามตามช่วงเวลา">
-                {TIME_SLOTS.map((slot) => {
-                  const booking = bookingBySlot.get(slot.id);
-                  return (
-                    <article
-                      className={`schedule-row ${
-                        !hasAvailabilitySnapshot ? 'is-unknown' : booking ? 'is-booked' : 'is-available'
-                      }`}
-                      key={slot.id}
-                    >
-                      <div className="schedule-time">
-                        <Clock3 size={18} />
-                        <strong>{slot.label}</strong>
-                      </div>
-                      <div className="schedule-status">
-                        {!hasAvailabilitySnapshot ? (
-                          <span className="status-tag unknown"><i /> ไม่ทราบสถานะ</span>
-                        ) : booking ? (
-                          <>
-                            <span className="status-tag booked"><i /> จองแล้ว</span>
-                            <span className="team-name">{booking.publicName || 'มีรายการจอง'}</span>
-                          </>
-                        ) : (
-                          <span className="status-tag available"><i /> ว่าง</span>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
+                <div className="schedule-panel">
+                  {isLoadingAvailability ? (
+                    <div className="loading-panel" role="status">กำลังโหลดตารางสนาม…</div>
+                  ) : (
+                    <div className="schedule" aria-label="สถานะสนามตามช่วงเวลา">
+                      {TIME_SLOTS.map((slot) => {
+                        const booking = bookingBySlot.get(slot.id);
+                        return (
+                          <article
+                            className={`schedule-row ${
+                              !hasAvailabilitySnapshot ? 'is-unknown' : booking ? 'is-booked' : 'is-available'
+                            }`}
+                            key={slot.id}
+                          >
+                            <div className="schedule-time">
+                              <Clock3 size={18} />
+                              <strong>{slot.label}</strong>
+                            </div>
+                            <div className="schedule-status">
+                              {!hasAvailabilitySnapshot ? (
+                                <span className="status-tag unknown"><i /> ไม่ทราบสถานะ</span>
+                              ) : booking ? (
+                                <>
+                                  <span className="status-tag booked"><i /> จองแล้ว</span>
+                                  <span className="team-name">{booking.publicName || 'มีรายการจอง'}</span>
+                                </>
+                              ) : (
+                                <span className="status-tag available"><i /> ว่าง</span>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
 
-            <p className="schedule-note">เลือกช่วงเวลาที่ว่างจากแบบฟอร์มด้านล่างเพื่อจองสนาม</p>
-            {updatedAt && (
-              <p className="updated-at">
-                อัปเดตล่าสุด {new Intl.DateTimeFormat('th-TH', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  timeZone: 'Asia/Bangkok'
-                }).format(new Date(updatedAt))} น.
-              </p>
-            )}
-            <PublicBookingForm
-              hasAvailabilitySnapshot={hasAvailabilitySnapshot}
-              bookingBySlot={bookingBySlot}
-              teamName={publicTeamName}
-              setTeamName={setPublicTeamName}
-              phone={publicPhone}
-              setPhone={setPublicPhone}
-              slots={publicSlots}
-              onToggleSlot={togglePublicSlot}
-              onSubmit={handlePublicBooking}
-              isSubmitting={isSubmittingPublic}
-              error={publicBookingError}
-              notice={publicBookingNotice}
-            />
+                  <p className="schedule-note">เลือกช่วงเวลาที่ว่างในแบบฟอร์มเพื่อจองสนาม</p>
+                  {updatedAt && (
+                    <p className="updated-at">
+                      อัปเดตล่าสุด {new Intl.DateTimeFormat('th-TH', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        timeZone: 'Asia/Bangkok'
+                      }).format(new Date(updatedAt))} น.
+                    </p>
+                  )}
+                </div>
+              </div>
+              <PublicBookingForm
+                hasAvailabilitySnapshot={hasAvailabilitySnapshot}
+                bookingBySlot={bookingBySlot}
+                teamName={publicTeamName}
+                setTeamName={setPublicTeamName}
+                phone={publicPhone}
+                setPhone={setPublicPhone}
+                slots={publicSlots}
+                onToggleSlot={togglePublicSlot}
+                onSubmit={handlePublicBooking}
+                isSubmitting={isSubmittingPublic}
+                error={publicBookingError}
+                notice={publicBookingNotice}
+              />
+            </div>
           </section>
         ) : (
-          <section className="admin-page" aria-labelledby="admin-title">
+          <section className={sessionToken ? 'admin-page' : 'admin-page login-page'} aria-labelledby="admin-title">
             <div className="page-heading admin-heading">
               <div>
                 <p className="eyebrow">สำหรับเจ้าหน้าที่สนาม</p>
@@ -551,7 +558,7 @@ export default function App() {
               <form className="login-card" onSubmit={handleLogin}>
                 <div className="login-icon"><ShieldCheck size={23} /></div>
                 <h2>เข้าสู่ระบบเจ้าหน้าที่</h2>
-                <p>ใช้บัญชีผู้ดูแลที่ตั้งค่าไว้ใน Google Apps Script</p>
+                <p>ใช้บัญชีที่ได้รับอนุญาตสำหรับเจ้าหน้าที่สนาม</p>
                 <label htmlFor="admin-email">อีเมล</label>
                 <input
                   id="admin-email"
@@ -701,7 +708,7 @@ export default function App() {
                     )}
                   </div>
                 </div>
-                <p className="admin-footnote">บัญชีเจ้าหน้าที่และสิทธิ์การแก้ไขตรวจสอบที่ Google Apps Script ทุกครั้ง</p>
+                <p className="admin-footnote">ระบบตรวจสอบสิทธิ์เจ้าหน้าที่ก่อนบันทึกทุกรายการ</p>
               </>
             )}
           </section>

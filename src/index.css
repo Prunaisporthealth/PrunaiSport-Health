@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600&display=swap');
 
 :root {
   font-family: 'Sarabun', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -6,10 +6,9 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: #1d2924;
-  background: #f5f6f2;
+  color: #1d2930;
+  background: #f5f7f8;
   color-scheme: light;
-  font-weight: 400;
 }
 
 * {

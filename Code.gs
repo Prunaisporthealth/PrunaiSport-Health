@@ -219,11 +219,11 @@ function mutateBooking(data, publicRequest) {
         id: Utilities.getUuid(),
         date: date,
         slots: JSON.stringify(slots),
-        name: name,
+        name: escapeSheetText(name),
         phone: phone,
         status: 'booked',
         createdAt: new Date().toISOString(),
-        publicName: name
+        publicName: escapeSheetText(name)
       };
       sheet.appendRow(headers.map(header => booking[header] === undefined ? '' : booking[header]));
       return jsonOut({ ok: true });
@@ -232,7 +232,7 @@ function mutateBooking(data, publicRequest) {
     const current = bookings.find(item => String(item.booking.id) === id);
     setCell(sheet, current.rowNumber, headers, 'date', "'" + date);
     setCell(sheet, current.rowNumber, headers, 'slots', JSON.stringify(slots));
-    setCell(sheet, current.rowNumber, headers, 'publicName', name);
+    setCell(sheet, current.rowNumber, headers, 'publicName', escapeSheetText(name));
     setCell(sheet, current.rowNumber, headers, 'status', 'booked');
     return jsonOut({ ok: true });
   } catch (error) {
@@ -347,6 +347,8 @@ function rowToObject(headers, row) {
     if (header) item[header] = row[index];
   });
   item.date = formatDateYMD(item.date);
+  item.name = unescapeSheetText(item.name);
+  item.publicName = unescapeSheetText(item.publicName);
   if (Array.isArray(item.slots)) {
     item.slots = item.slots.map(String);
   } else if (typeof item.slots === 'string') {
@@ -357,6 +359,16 @@ function rowToObject(headers, row) {
     item.slots = [];
   }
   return item;
+}
+
+function escapeSheetText(value) {
+  const text = String(value || '');
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
+}
+
+function unescapeSheetText(value) {
+  const text = String(value || '');
+  return /^'[=+\-@]/.test(text) ? text.slice(1) : text;
 }
 
 function getOrCreateSheet(ss, name, headers) {

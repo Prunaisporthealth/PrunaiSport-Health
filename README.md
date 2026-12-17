@@ -2,6 +2,8 @@
 
 Public visitors can check availability for today or a future date and book open slots without an account. Successful bookings reserve the selected slots immediately. Team names appear on the public schedule; required phone numbers are only visible to authenticated staff. The page refreshes every 30 seconds. Bookings do not collect payments or slips.
 
+Team names are stored as plain text so Google Sheets does not interpret formula-like names as formulas.
+
 ## Deploy the Google Apps Script
 
 The frontend requires the updated `Code.gs` in the spreadsheet's bound Apps Script project. Do this before publishing the frontend:

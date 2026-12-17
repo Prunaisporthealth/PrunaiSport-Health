@@ -165,6 +165,57 @@ test('public booking reserves an available slot and keeps phone private', () => 
   assert.equal('phone' in publicResult.bookings[0], false);
 });
 
+test('team names beginning with formula characters are stored as text', () => {
+  const formulaName = '=IMPORTXML("https://example.com/data","//data")';
+  const { context, sheet } = loadScript([]);
+  const result = JSON.parse(context.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'publicCreate',
+        name: formulaName,
+        phone: '0812345678',
+        date: '2026-03-20',
+        slots: ['20:00']
+      })
+    }
+  }).text);
+
+  assert.equal(result.ok, true);
+  assert.equal(sheet.rows[1][3], `'${formulaName}`);
+  assert.equal(sheet.rows[1][11], `'${formulaName}`);
+  for (const prefix of ['=', '+', '-', '@']) {
+    assert.equal(context.escapeSheetText(`${prefix}team`), `'${prefix}team`);
+  }
+
+  const publicResult = JSON.parse(context.doGet({
+    parameter: { action: 'availability', date: '2026-03-20' }
+  }).text);
+  assert.equal(publicResult.bookings[0].publicName, formulaName);
+});
+
+test('admin updates store formula-like public names as text', () => {
+  const formulaName = '=HYPERLINK("https://example.com")';
+  const { context, sheet } = loadScript([[
+    'booking-1', '2026-03-19', '["19:00"]', 'Old Team', '', '', 'booked', '', '', '', 'created',
+    'Old Team'
+  ]]);
+
+  const result = JSON.parse(context.mutateBooking({
+    action: 'update',
+    id: 'booking-1',
+    name: formulaName,
+    date: '2026-03-20',
+    slots: ['20:00']
+  }).text);
+
+  assert.equal(result.ok, true);
+  assert.equal(sheet.rows[1][11], `'${formulaName}`);
+  const publicResult = JSON.parse(context.doGet({
+    parameter: { action: 'availability', date: '2026-03-20' }
+  }).text);
+  assert.equal(publicResult.bookings[0].publicName, formulaName);
+});
+
 test('public bookings are limited per phone number', () => {
   const { context, sheet } = loadScript([]);
   const post = (date) => JSON.parse(context.doPost({
