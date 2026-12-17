@@ -126,6 +126,16 @@ test('public booking reserves an available slot and keeps phone private', () => 
   const { context, sheet } = loadScript([]);
   const post = (body) => context.doPost({ postData: { contents: JSON.stringify(body) } });
 
+  const invalidPhone = JSON.parse(post({
+    action: 'publicCreate',
+    name: 'Team Two',
+    phone: 'not a phone',
+    date: '2026-03-20',
+    slots: ['20:00']
+  }).text);
+  assert.equal(invalidPhone.ok, false);
+  assert.equal(sheet.rows.length, 1);
+
   const result = JSON.parse(post({
     action: 'publicCreate',
     name: 'Team Two',
@@ -153,6 +163,27 @@ test('public booking reserves an available slot and keeps phone private', () => 
   }).text);
   assert.equal(publicResult.bookings[0].publicName, 'Team Two');
   assert.equal('phone' in publicResult.bookings[0], false);
+});
+
+test('public bookings are limited per phone number', () => {
+  const { context, sheet } = loadScript([]);
+  const post = (date) => JSON.parse(context.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'publicCreate',
+        name: 'Team',
+        phone: '0812345678',
+        date,
+        slots: ['19:00']
+      })
+    }
+  }).text);
+
+  ['2026-03-20', '2026-03-21', '2026-03-22', '2026-03-23', '2026-03-24']
+    .forEach((date) => assert.equal(post(date).ok, true));
+
+  assert.equal(post('2026-03-25').ok, false);
+  assert.equal(sheet.rows.length, 6);
 });
 
 test('admin password hashes verify and legacy hashes are upgraded', () => {

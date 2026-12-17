@@ -31,16 +31,26 @@ function formatThaiDate(date) {
 }
 
 async function postAction(action, data = {}) {
-  const response = await fetch(GAS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, ...data })
-  });
-  const result = await response.json();
-  if (!response.ok || !result.ok) {
-    throw new Error(result.error || 'เชื่อมต่อระบบไม่สำเร็จ');
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, ...data }),
+      signal: controller.signal
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      throw new Error(result.error || 'เชื่อมต่อระบบไม่สำเร็จ');
+    }
+    return result;
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('หมดเวลารอการตอบกลับ กรุณาตรวจสอบตารางก่อนลองอีกครั้ง');
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
   }
-  return result;
 }
 
 function PublicBookingForm({
@@ -177,10 +187,13 @@ export default function App() {
   const loadAvailability = useCallback(async (quiet = false) => {
     const requestId = ++availabilityRequestId.current;
     const requestedDate = selectedDate;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     if (quiet) setIsRefreshing(true);
     try {
       const response = await fetch(
-        `${GAS_URL}?action=availability&date=${encodeURIComponent(requestedDate)}&_t=${Date.now()}`
+        `${GAS_URL}?action=availability&date=${encodeURIComponent(requestedDate)}&_t=${Date.now()}`,
+        { signal: controller.signal }
       );
       const result = await response.json();
       if (requestId !== availabilityRequestId.current) return;
@@ -189,13 +202,20 @@ export default function App() {
       }
       setAvailability(result.bookings);
       setAvailabilityDate(requestedDate);
+      const takenSlots = new Set(result.bookings.map((booking) => booking.slot));
+      setPublicSlots((selected) => selected.filter((slot) => !takenSlots.has(slot)));
       setUpdatedAt(result.updatedAt || '');
       setAvailabilityError('');
     } catch (error) {
       if (requestId === availabilityRequestId.current) {
-        setAvailabilityError(error.message || 'โหลดตารางสนามไม่สำเร็จ');
+        setAvailabilityError(
+          error.name === 'AbortError'
+            ? 'การเชื่อมต่อใช้เวลานานเกินไป'
+            : error.message || 'โหลดตารางสนามไม่สำเร็จ'
+        );
       }
     } finally {
+      window.clearTimeout(timeout);
       if (requestId === availabilityRequestId.current) {
         setIsLoadingAvailability(false);
         setIsRefreshing(false);
