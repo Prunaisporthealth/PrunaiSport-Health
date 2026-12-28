@@ -24,6 +24,12 @@ function getTodayInBangkok() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+function addDaysYMD(dateStr, days) {
+  const date = new Date(`${dateStr}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 function formatThaiDate(date) {
   return new Intl.DateTimeFormat('th-TH', {
     dateStyle: 'full',
@@ -71,7 +77,7 @@ function PublicBookingForm({
   const orderedSlots = TIME_SLOTS.filter(({ id }) => slots.includes(id));
 
   return (
-    <form className="public-booking-form" onSubmit={onSubmit}>
+    <form id="public-booking-form" className="public-booking-form" onSubmit={onSubmit}>
       <div className="section-title">
         <span className="section-icon">2</span>
         <div>
@@ -320,14 +326,25 @@ export default function App() {
     );
   }
 
-  function handleDateChange(event) {
-    setSelectedDate(event.target.value);
+  const tomorrow = useMemo(() => addDaysYMD(today, 1), [today]);
+
+  function selectDate(nextDate) {
+    if (!nextDate || nextDate === selectedDate) return;
+    setSelectedDate(nextDate);
     setAvailabilityError('');
     setIsLoadingAvailability(true);
     setUpdatedAt('');
     setPublicSlots([]);
     setPublicBookingError('');
     setPublicBookingNotice('');
+  }
+
+  function handleDateChange(event) {
+    selectDate(event.target.value);
+  }
+
+  function scrollToBookingForm() {
+    document.getElementById('public-booking-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function handlePublicBooking(event) {
@@ -416,24 +433,26 @@ export default function App() {
             type="button"
             className={page === 'availability' ? 'nav-button active' : 'nav-button'}
             onClick={() => setPage('availability')}
+            aria-label="ตารางและจอง"
           >
-            <CalendarDays size={17} /> ตารางและจอง
+            <CalendarDays size={17} /> <span>ตารางจอง</span>
           </button>
           <a
             className="nav-button"
             href={`${import.meta.env.BASE_URL}manual.html`}
             target="_blank"
             rel="noopener noreferrer"
-            style={{ textDecoration: 'none' }}
+            aria-label="คู่มือการใช้งาน E-Book"
           >
-            <BookOpen size={17} /> คู่มือ (E-Book)
+            <BookOpen size={17} /> <span>คู่มือ</span>
           </a>
           <button
             type="button"
             className={page === 'admin' ? 'nav-button active' : 'nav-button'}
             onClick={() => setPage('admin')}
+            aria-label="เจ้าหน้าที่"
           >
-            <ShieldCheck size={17} /> เจ้าหน้าที่
+            <ShieldCheck size={17} /> <span>เจ้าหน้าที่</span>
           </button>
         </nav>
       </header>
@@ -444,28 +463,47 @@ export default function App() {
             <div className="page-heading">
               <div>
                 <p className="eyebrow">สนามฟุตบอลหญ้าเทียม · เปิดทุกวัน 19:00–00:00 น.</p>
-                <h1 id="page-title">ตารางสนาม</h1>
+                <h1 id="page-title">ตารางและจองสนาม</h1>
                 <p className="date-line">{formatThaiDate(selectedDate)}</p>
               </div>
-                <div className="availability-tools">
-                  <label className="date-picker-label" htmlFor="availability-date">เลือกวันที่</label>
-                <input
-                  id="availability-date"
-                  className="date-picker"
-                  type="date"
-                  min={today}
-                  value={selectedDate}
-                  onChange={handleDateChange}
-                />
-                <button
-                  type="button"
-                  className="button button-outline refresh-button"
-                  onClick={() => loadAvailability(true)}
-                  disabled={isRefreshing}
-                >
-                  <RefreshCw size={17} className={isRefreshing ? 'spin' : ''} />
-                  <span>{isRefreshing ? 'กำลังอัปเดต' : 'อัปเดตตาราง'}</span>
-                </button>
+              <div className="availability-tools">
+                <div className="quick-dates" role="group" aria-label="เลือกวันด่วน">
+                  <button
+                    type="button"
+                    className={`date-pill ${selectedDate === today ? 'active' : ''}`}
+                    onClick={() => selectDate(today)}
+                  >
+                    วันนี้
+                  </button>
+                  <button
+                    type="button"
+                    className={`date-pill ${selectedDate === tomorrow ? 'active' : ''}`}
+                    onClick={() => selectDate(tomorrow)}
+                  >
+                    พรุ่งนี้
+                  </button>
+                </div>
+                <div className="date-controls">
+                  <label className="sr-only" htmlFor="availability-date">เลือกวันที่</label>
+                  <input
+                    id="availability-date"
+                    className="date-picker"
+                    type="date"
+                    min={today}
+                    value={selectedDate}
+                    onChange={handleDateChange}
+                  />
+                  <button
+                    type="button"
+                    className="button button-outline refresh-button"
+                    onClick={() => loadAvailability(true)}
+                    disabled={isRefreshing}
+                    aria-label="อัปเดตตาราง"
+                  >
+                    <RefreshCw size={17} className={isRefreshing ? 'spin' : ''} />
+                    <span className="refresh-label">{isRefreshing ? 'กำลังอัปเดต' : 'อัปเดต'}</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -754,9 +792,28 @@ export default function App() {
         )}
       </main>
 
+      {page === 'availability' && publicSlots.length > 0 && (
+        <div className="mobile-booking-bar" role="region" aria-label="สรุปรอบที่เลือก">
+          <div className="mobile-booking-info">
+            <strong>เลือกแล้ว {publicSlots.length} รอบ</strong>
+            <small>{formatThaiDate(selectedDate)}</small>
+          </div>
+          <button type="button" className="button button-primary" onClick={scrollToBookingForm}>
+            กรอกข้อมูลจอง ↓
+          </button>
+        </div>
+      )}
+
       <footer className="site-footer">
-        <span>Prunai sportcenter&amp;health</span>
-        <span>เทศบาลตำบลพรุใน</span>
+        <span>Prunai sportcenter&amp;health · เทศบาลตำบลพรุใน</span>
+        <a
+          className="footer-link"
+          href={`${import.meta.env.BASE_URL}manual.html`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          คู่มือการใช้งาน (E-Book)
+        </a>
       </footer>
     </div>
   );
