@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, Clock3, LogIn, LogOut, Pencil, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { BookOpen, CalendarDays, Check, Clock3, LogIn, LogOut, Pencil, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { getActionErrorMessage } from './action-error.mjs';
 import './App.css';
 
@@ -56,7 +56,7 @@ async function postAction(action, data = {}) {
 
 function PublicBookingForm({
   hasAvailabilitySnapshot,
-  bookingBySlot,
+  selectedDate,
   teamName,
   setTeamName,
   phone,
@@ -68,21 +68,51 @@ function PublicBookingForm({
   error,
   notice
 }) {
+  const orderedSlots = TIME_SLOTS.filter(({ id }) => slots.includes(id));
+
   return (
     <form className="public-booking-form" onSubmit={onSubmit}>
       <div className="section-title">
-        <span className="section-icon"><CalendarDays size={19} /></span>
+        <span className="section-icon">2</span>
         <div>
-          <h2>จองสนาม</h2>
+          <h2>กรอกข้อมูลและยืนยัน</h2>
           <p>ยืนยันแล้วระบบจะล็อกช่วงเวลาทันที</p>
         </div>
       </div>
+
+      <div className="selected-summary" aria-live="polite">
+        <div className="selected-summary-head">
+          <span>ช่วงเวลาที่เลือก</span>
+          <small>{orderedSlots.length > 0 ? `${orderedSlots.length} ชั่วโมง · ${formatThaiDate(selectedDate)}` : ''}</small>
+        </div>
+        {orderedSlots.length > 0 ? (
+          <div className="selected-chips">
+            {orderedSlots.map(({ id, label }) => (
+              <button
+                type="button"
+                className="selected-chip"
+                key={id}
+                onClick={() => onToggleSlot(id)}
+                aria-label={`เอาช่วงเวลา ${label} ออก`}
+              >
+                <Clock3 size={14} />
+                <span>{label}</span>
+                <X size={14} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="selected-empty">ยังไม่ได้เลือกเวลา — กดที่ช่วงเวลาสีเขียวบนตารางได้เลย</p>
+        )}
+      </div>
+
       <div className="public-form-grid">
         <div>
           <label htmlFor="public-team-name">ชื่อทีม</label>
           <input
             id="public-team-name"
             type="text"
+            placeholder="เช่น ทีมพรุใน เอฟซี"
             value={teamName}
             onChange={(event) => setTeamName(event.target.value)}
             minLength={2}
@@ -97,6 +127,7 @@ function PublicBookingForm({
             type="tel"
             inputMode="tel"
             autoComplete="tel"
+            placeholder="08x-xxx-xxxx"
             aria-describedby="public-phone-note"
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
@@ -107,34 +138,7 @@ function PublicBookingForm({
           />
         </div>
       </div>
-      <fieldset className="slot-picker public-slot-picker">
-        <legend>เลือกช่วงเวลาที่ยังว่าง (เลือกได้มากกว่า 1 รอบ)</legend>
-        <div className="public-slot-grid">
-          {TIME_SLOTS.map(({ id, label }) => {
-            const booking = bookingBySlot.get(id);
-            const checked = slots.includes(id);
-            const disabled = !hasAvailabilitySnapshot || Boolean(booking);
-            return (
-              <label
-                className={`slot-option ${checked ? 'selected' : ''} ${disabled ? 'unavailable' : ''}`}
-                key={id}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={disabled}
-                  onChange={() => onToggleSlot(id)}
-                />
-                <span className="checkbox-mark">{checked && <Check size={14} />}</span>
-                <span className="slot-option-copy">
-                  <strong>{label}</strong>
-                  <small>{!hasAvailabilitySnapshot ? 'กำลังโหลด' : booking ? 'จองแล้ว' : 'ว่าง'}</small>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+
       <p className="private-note" id="public-phone-note">
         เบอร์โทรใช้สำหรับติดต่อเรื่องการจองเท่านั้น และไม่แสดงบนตารางสาธารณะ
       </p>
@@ -145,9 +149,13 @@ function PublicBookingForm({
         <button
           type="submit"
           className="button button-primary"
-          disabled={isSubmitting || !hasAvailabilitySnapshot || !slots.length}
+          disabled={isSubmitting || !hasAvailabilitySnapshot || !orderedSlots.length}
         >
-          {isSubmitting ? 'กำลังส่งคำขอ…' : 'ยืนยันการจอง'}
+          {isSubmitting
+            ? 'กำลังส่งคำขอ…'
+            : orderedSlots.length > 0
+              ? `ยืนยันการจอง (${orderedSlots.length} รอบ)`
+              : 'เลือกช่วงเวลาก่อนยืนยัน'}
         </button>
       </div>
     </form>
@@ -411,6 +419,15 @@ export default function App() {
           >
             <CalendarDays size={17} /> ตารางและจอง
           </button>
+          <a
+            className="nav-button"
+            href={`${import.meta.env.BASE_URL}manual.html`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ textDecoration: 'none' }}
+          >
+            <BookOpen size={17} /> คู่มือ (E-Book)
+          </a>
           <button
             type="button"
             className={page === 'admin' ? 'nav-button active' : 'nav-button'}
@@ -476,18 +493,37 @@ export default function App() {
                 )}
 
                 <div className="schedule-panel">
+                  <div className="section-title schedule-heading">
+                    <span className="section-icon">1</span>
+                    <div>
+                      <h2>เลือกช่วงเวลาที่ว่าง</h2>
+                      <p>กดที่แถบช่วงเวลาสีเขียวเพื่อเลือกได้มากกว่า 1 รอบ</p>
+                    </div>
+                  </div>
                   {isLoadingAvailability ? (
                     <div className="loading-panel" role="status">กำลังโหลดตารางสนาม…</div>
                   ) : (
                     <div className="schedule" aria-label="สถานะสนามตามช่วงเวลา">
                       {TIME_SLOTS.map((slot) => {
                         const booking = bookingBySlot.get(slot.id);
+                        const selected = publicSlots.includes(slot.id);
+                        const disabled = !hasAvailabilitySnapshot || Boolean(booking);
                         return (
-                          <article
+                          <button
+                            type="button"
                             className={`schedule-row ${
-                              !hasAvailabilitySnapshot ? 'is-unknown' : booking ? 'is-booked' : 'is-available'
+                              !hasAvailabilitySnapshot
+                                ? 'is-unknown'
+                                : booking
+                                  ? 'is-booked'
+                                  : selected
+                                    ? 'is-selected'
+                                    : 'is-available'
                             }`}
                             key={slot.id}
+                            disabled={disabled}
+                            aria-pressed={!disabled ? selected : undefined}
+                            onClick={() => togglePublicSlot(slot.id)}
                           >
                             <div className="schedule-time">
                               <Clock3 size={18} />
@@ -501,17 +537,20 @@ export default function App() {
                                   <span className="status-tag booked"><i /> จองแล้ว</span>
                                   <span className="team-name">{booking.publicName || 'มีรายการจอง'}</span>
                                 </>
+                              ) : selected ? (
+                                <span className="status-tag selected">
+                                  <Check size={14} /> เลือกแล้ว
+                                </span>
                               ) : (
-                                <span className="status-tag available"><i /> ว่าง</span>
+                                <span className="status-tag available"><i /> ว่าง · กดเลือก</span>
                               )}
                             </div>
-                          </article>
+                          </button>
                         );
                       })}
                     </div>
                   )}
 
-                  <p className="schedule-note">เลือกช่วงเวลาที่ว่างในแบบฟอร์มเพื่อจองสนาม</p>
                   {updatedAt && (
                     <p className="updated-at">
                       อัปเดตล่าสุด {new Intl.DateTimeFormat('th-TH', {
@@ -525,7 +564,7 @@ export default function App() {
               </div>
               <PublicBookingForm
                 hasAvailabilitySnapshot={hasAvailabilitySnapshot}
-                bookingBySlot={bookingBySlot}
+                selectedDate={selectedDate}
                 teamName={publicTeamName}
                 setTeamName={setPublicTeamName}
                 phone={publicPhone}

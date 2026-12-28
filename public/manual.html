@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Book คู่มือการใช้งาน | ระบบจองสนามฟุตบอลออนไลน์ เทศบาลตำบลพรุใน</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1d2930;
+      --muted: #5d6c75;
+      --line: #dbe3e8;
+      --paper: #f3f6f8;
+      --surface: #ffffff;
+      --brand: #075b96;
+      --brand-dark: #05426e;
+      --brand-soft: #eaf3fa;
+      --turf: #286244;
+      --turf-soft: #ebf5ef;
+      --amber: #9c6216;
+      --amber-soft: #fdf4e7;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      background: linear-gradient(180deg, #e9eff4 0%, #f5f7f8 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .topbar-brand img {
+      width: 34px;
+      height: 34px;
+      object-fit: contain;
+      flex: 0 0 auto;
+    }
+
+    .topbar-brand strong {
+      display: block;
+      font-size: 14px;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-brand small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      padding: 8px 14px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, transform 120ms ease, border-color 140ms ease;
+    }
+
+    .btn-primary {
+      background: var(--brand);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--brand-dark); }
+
+    .btn-outline {
+      background: #fff;
+      color: var(--ink);
+      border-color: var(--line);
+    }
+    .btn-outline:hover { background: var(--paper); }
+
+    .reader {
+      flex: 1;
+      width: min(100%, 760px);
+      margin: 0 auto;
+      padding: 20px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .book-stage {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      box-shadow: 0 18px 40px -24px rgba(15, 38, 56, 0.25);
+      overflow: hidden;
+      min-height: 540px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .page {
+      display: none;
+      flex: 1;
+      padding: 32px 28px 28px;
+      flex-direction: column;
+      animation: pageIn 220ms ease;
+    }
+
+    .page.active { display: flex; }
+
+    @keyframes pageIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Cover */
+    .page-cover {
+      background: radial-gradient(circle at top right, #1378b9 0%, #075b96 46%, #04365a 100%);
+      color: #fff;
+      text-align: center;
+      justify-content: center;
+      align-items: center;
+      padding: 44px 28px;
+    }
+
+    .cover-logo {
+      width: 96px;
+      height: 96px;
+      object-fit: contain;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 10px;
+      border-radius: 24px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
+      margin-bottom: 20px;
+    }
+
+    .badge-beta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    .page-cover h1 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 5vw, 36px);
+      line-height: 1.25;
+    }
+
+    .page-cover p {
+      margin: 0 auto 24px;
+      max-width: 460px;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 15px;
+      line-height: 1.65;
+    }
+
+    .cover-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.92);
+      margin-bottom: 26px;
+    }
+
+    .cover-meta span {
+      background: rgba(255, 255, 255, 0.12);
+      padding: 6px 12px;
+      border-radius: 10px;
+    }
+
+    .btn-white {
+      background: #fff;
+      color: var(--brand);
+      padding: 12px 24px;
+      font-size: 15px;
+    }
+    .btn-white:hover { background: #eef6fb; }
+
+    /* Inner page headers */
+    .page-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--brand);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .page h2 {
+      margin: 0 0 8px;
+      font-size: clamp(22px, 4vw, 26px);
+      line-height: 1.3;
+    }
+
+    .page-lead {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.65;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .info-card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .info-card strong {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .info-card span {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .step-badge {
+      display: inline-grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--brand);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    /* Visual mockups inside e-book */
+    .mock-box {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: #f8fafb;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+
+    .mock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--turf);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+    .mock-row:last-child { margin-bottom: 0; }
+    .mock-row.selected {
+      background: var(--brand-soft);
+      border-color: #bcd9ec;
+      border-left-color: var(--brand);
+    }
+    .mock-row.booked {
+      border-left-color: #9c7041;
+      opacity: 0.72;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill-green { background: var(--turf-soft); color: var(--turf); }
+    .pill-blue { background: var(--brand); color: #fff; }
+    .pill-brown { background: #f4ebe1; color: #875827; }
+
+    .checklist {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14.5px;
+      line-height: 1.6;
+      background: var(--paper);
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+    }
+
+    .check-dot {
+      flex: 0 0 auto;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--turf);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      margin-top: 2px;
+    }
+
+    .callout {
+      margin-top: auto;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--amber-soft);
+      border: 1px solid #efd5b0;
+      color: #6b430e;
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+
+    .callout-blue {
+      background: var(--brand-soft);
+      border-color: #c6dceb;
+      color: #0b446c;
+    }
+
+    .toc-list {
+      display: grid;
+      gap: 8px;
+      margin: 0 0 18px;
+    }
+
+    .toc-item {
+      width: 100%;
+      text-align: left;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font: inherit;
+      font-size: 14px;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    .toc-item:hover { background: var(--brand-soft); border-color: #bdd8ea; }
+    .toc-item span { color: var(--brand); font-weight: 700; font-size: 13px; }
+
+    /* Mock form */
+    .mock-field {
+      background: #fff;
+      border: 1px solid #c5d1d8;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      color: #465760;
+      margin-bottom: 10px;
+    }
+    .mock-label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--ink);
+    }
+
+    .back-box {
+      margin: auto 0;
+      text-align: center;
+      padding: 16px 0;
+    }
+
+    .link-box {
+      display: inline-block;
+      margin: 10px 0 18px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      color: var(--brand);
+      font-weight: 600;
+      font-size: 13.5px;
+      word-break: break-all;
+      text-decoration: none;
+    }
+
+    /* Footer controls */
+    .book-footer {
+      border-top: 1px solid var(--line);
+      background: #fbfcfd;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .page-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 0;
+      padding: 0;
+      background: #cad5db;
+      cursor: pointer;
+    }
+    .dot.active {
+      width: 22px;
+      border-radius: 999px;
+      background: var(--brand);
+    }
+
+    .page-count {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .hint {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    @media (max-width: 560px) {
+      .info-grid { grid-template-columns: 1fr; }
+      .page { padding: 24px 20px 20px; }
+      .book-stage { min-height: 500px; }
+      .btn-print span { display: none; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .topbar, .book-footer, .hint { display: none !important; }
+      .reader { width: 100%; padding: 0; }
+      .book-stage { border: 0; box-shadow: none; }
+      .page {
+        display: flex !important;
+        min-height: 92vh;
+        page-break-after: always;
+        border: 1px solid #e5eaee;
+        margin-bottom: 12px;
+      }
+      .page:last-child { page-break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="topbar-brand" href="./">
+      <img src="./logo-prunai.png" alt="โลโก้เทศบาลตำบลพรุใน" />
+      <span>
+        <strong>คู่มือจองสนามฟุตบอลออนไลน์</strong>
+        <small>Prunai sportcenter&amp;health · เทศบาลตำบลพรุใน</small>
+      </span>
+    </a>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-outline btn-print" onclick="window.print()">
+        🖨 <span>บันทึก PDF</span>
+      </button>
+      <a class="btn btn-primary" href="./">เปิดเว็บจองสนาม</a>
+    </div>
+  </header>
+
+  <main class="reader">
+    <div class="book-stage" id="bookStage">
+      <!-- Page 1: Cover -->
+      <section class="page page-cover active" data-title="หน้าปก">
+        <img class="cover-logo" src="./logo-prunai.png" alt="เทศบาลตำบลพรุใน" />
+        <div class="badge-beta">เปิดทดลองใช้งานแล้ว · เริ่มใช้จริงปี 2570</div>
+        <h1>คู่มือการใช้งาน<br />ระบบจองสนามฟุตบอลออนไลน์</h1>
+        <p>
+          เทศบาลตำบลพรุใน ยกระดับบริการจองสนามฟุตบอลหญ้าเทียม
+          เช็กเวลาว่างและกดจองได้สะดวกผ่านมือถือหรือคอมพิวเตอร์ตลอด 24 ชั่วโมง
+        </p>
+        <div class="cover-meta">
+          <span>เปิดสนาม 19:00 – 00:00 น.</span>
+          <span>5 รอบ / วัน (รอบละ 1 ชม.)</span>
+          <span>ฉบับประชาชน (E-Book)</span>
+        </div>
+        <button type="button" class="btn btn-white" onclick="goPage(1)">เปิดอ่านคู่มือ →</button>
+      </section>
+
+      <!-- Page 2: TOC & Overview -->
+      <section class="page" data-title="ภาพรวมและสารบัญ">
+        <div class="page-kicker">ภาพรวมระบบ</div>
+        <h2>รู้จักระบบจองสนามออนไลน์</h2>
+        <p class="page-lead">
+          ปัจจุบันอยู่ในช่วง <strong>เปิดทดสอบระบบ (Beta)</strong> ก่อนเปิดให้บริการอย่างเป็นทางการในปี
+          <strong>2570</strong> ขอเชิญชวนประชาชนและทีมกีฬาเข้ามาทดลองจองและแจ้งข้อเสนอแนะได้ทันที
+        </p>
+
+        <div class="info-grid">
+          <div class="info-card">
+            <strong>เวลาเปิดให้บริการ</strong>
+            <span>ทุกวัน 19:00 – 00:00 น.</span>
+          </div>
+          <div class="info-card">
+            <strong>ระยะเวลาต่อรอบ</strong>
+            <span>1 ชั่วโมง (เลือกได้หลายรอบ)</span>
+          </div>
+          <div class="info-card">
+            <strong>สถานะปัจจุบัน</strong>
+            <span>ช่วงทดสอบระบบ (ก่อนปี 2570)</span>
+          </div>
+          <div class="info-card">
+            <strong>ช่องทางการใช้งาน</strong>
+            <span>เว็บเบราว์เซอร์ ไม่ต้องลงแอป</span>
+          </div>
+        </div>
+
+        <div class="toc-list" aria-label="สารบัญคู่มือ">
+          <button type="button" class="toc-item" onclick="goPage(2)">ขั้นตอนที่ 1: เข้าเว็บไซต์และเลือกวันที่ <span>หน้า 3</span></button>
+          <button type="button" class="toc-item" onclick="goPage(3)">ขั้นตอนที่ 2: กดเลือกช่วงเวลาบนตารางได้เลย <span>หน้า 4</span></button>
+          <button type="button" class="toc-item" onclick="goPage(4)">ขั้นตอนที่ 3: กรอกข้อมูลและยืนยันการจอง <span>หน้า 5</span></button>
+          <button type="button" class="toc-item" onclick="goPage(5)">ข้อควรรู้และคำถามที่พบบ่อย (FAQ) <span>หน้า 6</span></button>
+          <button type="button" class="toc-item" onclick="goPage(6)">ลิงก์เข้าใช้งานระบบและติดต่อเทศบาล <span>หน้า 7</span></button>
+        </div>
+
+        <div class="callout callout-blue">
+          <strong>ปัดซ้าย-ขวา</strong> หรือกดปุ่ม <strong>ถัดไป</strong> ด้านล่างเพื่อเปิดอ่านทีละหน้าได้เลย
+        </div>
+      </section>
+
+      <!-- Page 3: Step 1 -->
+      <section class="page" data-title="ขั้นตอนที่ 1">
+        <div class="step-badge">1</div>
+        <div class="page-kicker">ขั้นตอนที่ 1 จาก 3</div>
+        <h2>เข้าเว็บไซต์และเลือกวันที่ต้องการ</h2>
+        <p class="page-lead">
+          เปิดเว็บจองสนามผ่านลิงก์หรือสแกน QR Code จากสื่อประชาสัมพันธ์ของเทศบาล จากนั้นเลือกวันที่ต้องการใช้งาน
+        </p>
+
+        <ul class="checklist">
+          <li><span class="check-dot">✓</span><div>เข้าหน้า <strong>“ตารางและจอง”</strong> ระบบจะแสดงตารางของ <strong>วันนี้</strong> ให้อัตโนมัติ</div></li>
+          <li><span class="check-dot">✓</span><div>ดูช่อง <strong>“เลือกวันที่”</strong> ด้านขวาบน เพื่อสลับไปจองวันล่วงหน้า (ระบบป้องกันการเลือกวันที่ย้อนหลัง)</div></li>
+          <li><span class="check-dot">✓</span><div>ตารางจะตรวจสอบสถานะอัตโนมัติทุก <strong>30 วินาที</strong> หรือกดปุ่ม <strong>“อัปเดตตาราง”</strong> เพื่อดึงข้อมูลล่าสุดทันที</div></li>
+        </ul>
+
+        <div class="callout" style="margin-top: 18px;">
+          <strong>สังเกตตัวเลขด้านบน:</strong> จะแสดงจำนวนช่วงเวลาที่ยังว่างจากทั้งหมด 5 ช่วงของวันที่คุณเลือก
+        </div>
+      </section>
+
+      <!-- Page 4: Step 2 -->
+      <section class="page" data-title="ขั้นตอนที่ 2">
+        <div class="step-badge">2</div>
+        <div class="page-kicker">ขั้นตอนที่ 2 จาก 3</div>
+        <h2>กดเลือกช่วงเวลาบนตารางได้เลย</h2>
+        <p class="page-lead">
+          ไม่ต้องหาช่องติ๊กซ้ำซ้อน เพียง <strong>แตะที่แถบช่วงเวลาสีเขียว</strong> ที่ยังว่างบนตาราง ระบบจะเลือกให้อัตโนมัติ (เลือกได้มากกว่า 1 รอบ)
+        </p>
+
+        <div class="mock-box" aria-label="ตัวอย่างตารางเลือกเวลา">
+          <div class="mock-row">
+            <strong>19:00 – 20:00</strong>
+            <span class="pill pill-green">● ว่าง · กดเลือก</span>
+          </div>
+          <div class="mock-row selected">
+            <strong>20:00 – 21:00</strong>
+            <span class="pill pill-blue">✓ เลือกแล้ว</span>
+          </div>
+          <div class="mock-row booked">
+            <strong>21:00 – 22:00</strong>
+            <span class="pill pill-brown">● จองแล้ว</span>
+          </div>
+        </div>
+
+        <ul class="checklist">
+          <li><span class="check-dot">✓</span><div>แถบที่มีป้าย <strong style="color:#286244">ว่าง · กดเลือก</strong> สามารถกดเลือกเพื่อจองได้</div></li>
+          <li><span class="check-dot">✓</span><div>แถบที่เลือกแล้วจะเปลี่ยนเป็นสีฟ้าพร้อมป้าย <strong style="color:#075b96">เลือกแล้ว</strong> กดซ้ำอีกครั้งเพื่อยกเลิกการเลือกได้</div></li>
+          <li><span class="check-dot">✓</span><div>แถบที่มีป้าย <strong style="color:#875827">จองแล้ว</strong> มีทีมอื่นใช้งานแล้ว จะไม่สามารถกดเลือกได้</div></li>
+        </ul>
+      </section>
+
+      <!-- Page 5: Step 3 -->
+      <section class="page" data-title="ขั้นตอนที่ 3">
+        <div class="step-badge">3</div>
+        <div class="page-kicker">ขั้นตอนที่ 3 จาก 3</div>
+        <h2>กรอกข้อมูลและยืนยันการจอง</h2>
+        <p class="page-lead">
+          ตรวจสอบช่วงเวลาที่เลือกในกล่องสรุปด้านขวา (หรือด้านล่างบนมือถือ) กรอกชื่อทีมและเบอร์โทรศัพท์ แล้วกดยืนยัน
+        </p>
+
+        <div class="mock-box">
+          <span class="mock-label">ช่วงเวลาที่เลือก (กด × เพื่อลบออกได้)</span>
+          <div style="margin-bottom: 12px;">
+            <span class="pill pill-blue" style="background:#eaf3fa;color:#075b96;border:1px solid #c6dceb;">20:00 – 21:00 ×</span>
+          </div>
+          <span class="mock-label">ชื่อทีม</span>
+          <div class="mock-field">เช่น ทีมพรุใน เอฟซี</div>
+          <span class="mock-label">เบอร์โทรศัพท์ติดต่อ</span>
+          <div class="mock-field" style="margin-bottom:0;">08x-xxx-xxxx (กรอก 9–10 หลัก)</div>
+        </div>
+
+        <ul class="checklist">
+          <li><span class="check-dot">✓</span><div>เบอร์โทรศัพท์ใช้เพื่อให้เจ้าหน้าที่ติดต่อเท่านั้น <strong>จะไม่แสดงบนตารางสาธารณะ</strong></div></li>
+          <li><span class="check-dot">✓</span><div>เมื่อกด <strong>“ยืนยันการจอง”</strong> ระบบจะล็อกช่วงเวลาทันทีและขึ้นข้อความยืนยันสีเขียว</div></li>
+          <li><span class="check-dot">✓</span><div>หากมีทีมอื่นกดจองรอบเดียวกันก่อนเสี้ยววินาที ระบบจะแจ้งเตือนให้เลือกช่วงเวลาใหม่</div></li>
+        </ul>
+      </section>
+
+      <!-- Page 6: FAQ -->
+      <section class="page" data-title="คำถามที่พบบ่อย">
+        <div class="page-kicker">ข้อควรรู้ &amp; FAQ</div>
+        <h2>คำถามที่พบบ่อยในช่วงทดสอบ</h2>
+        <p class="page-lead">
+          ข้อมูลสำคัญสำหรับผู้ใช้งานระหว่างช่วงทดลองระบบก่อนเริ่มใช้งานจริงในปี 2570
+        </p>
+
+        <ul class="checklist" style="margin-bottom: 16px;">
+          <li>
+            <span class="check-dot">?</span>
+            <div><strong>เริ่มใช้งานจริงเมื่อไร?</strong><br />จะเริ่มใช้งานอย่างเป็นทางการในปี <strong>2570</strong> ตอนนี้เปิดให้ประชาชนเข้ามาทดสอบการจองได้แล้ว</div>
+          </li>
+          <li>
+            <span class="check-dot">?</span>
+            <div><strong>ต้องสมัครสมาชิกหรือโหลดแอปไหม?</strong><br />ไม่ต้องครับ เข้าผ่านลิงก์เว็บหรือสแกน QR Code บนมือถือและกดจองได้เลย</div>
+          </li>
+          <li>
+            <span class="check-dot">?</span>
+            <div><strong>จองผิดรอบหรือต้องการยกเลิกทำอย่างไร?</strong><br />ติดต่อเจ้าหน้าที่สนามเทศบาลตำบลพรุใน เพื่อให้เจ้าหน้าที่แก้ไขหรือยกเลิกรายการให้</div>
+          </li>
+          <li>
+            <span class="check-dot">?</span>
+            <div><strong>โหลดตารางไม่ขึ้น / ขึ้นไม่ทราบสถานะ?</strong><br />กดปุ่ม <strong>“อัปเดตตาราง”</strong> หรือรีเฟรชหน้าเว็บอีกครั้ง หากยังพบปัญหาสามารถแจ้งเทศบาลเพื่อช่วยปรับปรุงระบบ</div>
+          </li>
+        </ul>
+
+        <div class="callout">
+          ในช่วงทดสอบระบบ หากพบปัญหาหน้าเว็บหรือข้อเสนอแนะการใช้งาน สามารถแจ้งทีมงานเทศบาลตำบลพรุในได้โดยตรง เพื่อนำไปปรับปรุงก่อนเปิดใช้งานจริงปี 2570
+        </div>
+      </section>
+
+      <!-- Page 7: Back cover -->
+      <section class="page" data-title="ลิงก์เข้าใช้งาน">
+        <div class="back-box">
+          <img class="cover-logo" src="./logo-prunai.png" alt="เทศบาลตำบลพรุใน" style="width:76px;height:76px;margin-bottom:16px;" />
+          <div class="page-kicker">พร้อมทดลองใช้งาน</div>
+          <h2>เข้าทดสอบจองสนามออนไลน์ได้เลย</h2>
+          <p class="page-lead" style="max-width:440px;margin:0 auto 10px;">
+            กดปุ่มหรือลิงก์ด้านล่างเพื่อไปยังหน้าตารางและจองสนามฟุตบอลหญ้าเทียม เทศบาลตำบลพรุใน
+          </p>
+          <a class="link-box" href="https://prunaisporthealth.github.io/PrunaiSport-Health/">
+            https://prunaisporthealth.github.io/PrunaiSport-Health/
+          </a>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:24px;">
+            <a class="btn btn-primary" href="./" style="padding:12px 24px;font-size:15px;">ไปที่หน้าจองสนาม →</a>
+            <button type="button" class="btn btn-outline" onclick="goPage(0)" style="padding:12px 20px;font-size:15px;">กลับหน้าปก</button>
+          </div>
+          <p style="font-size:13px;color:var(--muted);margin:0;">
+            Prunai sportcenter&amp;health · เทศบาลตำบลพรุใน<br />
+            อำเภอเกาะยาว จังหวัดพังงา
+          </p>
+        </div>
+      </section>
+
+      <footer class="book-footer">
+        <button type="button" class="btn btn-outline" id="prevBtn" onclick="changePage(-1)">← ย้อนกลับ</button>
+        <div>
+          <div class="page-dots" id="pageDots" aria-label="เลือกหน้า"></div>
+          <div class="page-count" id="pageCount">หน้า 1 / 7</div>
+        </div>
+        <button type="button" class="btn btn-primary" id="nextBtn" onclick="changePage(1)">ถัดไป →</button>
+      </footer>
+    </div>
+
+    <p class="hint">เคล็ดลับ: บนมือถือสามารถปัดซ้าย–ขวาเพื่อเปลี่ยนหน้า หรือกดปุ่ม <strong>บันทึก PDF</strong> เพื่อเก็บไว้อ่านออฟไลน์</p>
+  </main>
+
+  <script>
+    const pages = Array.from(document.querySelectorAll('.page'));
+    const dotsWrap = document.getElementById('pageDots');
+    const pageCount = document.getElementById('pageCount');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const stage = document.getElementById('bookStage');
+    let current = 0;
+
+    pages.forEach((p, idx) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'dot' + (idx === 0 ? ' active' : '');
+      dot.setAttribute('aria-label', `ไปหน้า ${idx + 1}: ${p.dataset.title || ''}`);
+      dot.addEventListener('click', () => goPage(idx));
+      dotsWrap.appendChild(dot);
+    });
+
+    function goPage(index) {
+      current = Math.max(0, Math.min(pages.length - 1, index));
+      pages.forEach((p, i) => p.classList.toggle('active', i === current));
+      Array.from(dotsWrap.children).forEach((d, i) => d.classList.toggle('active', i === current));
+      pageCount.textContent = `หน้า ${current + 1} / ${pages.length}`;
+      prevBtn.disabled = current === 0;
+      prevBtn.style.opacity = current === 0 ? '0.45' : '1';
+      nextBtn.disabled = current === pages.length - 1;
+      nextBtn.style.opacity = current === pages.length - 1 ? '0.45' : '1';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function changePage(delta) {
+      goPage(current + delta);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') changePage(1);
+      if (e.key === 'ArrowLeft') changePage(-1);
+    });
+
+    let touchStartX = 0;
+    stage.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+    }, { passive: true });
+    stage.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].screenX - touchStartX;
+      if (dx < -60) changePage(1);
+      if (dx > 60) changePage(-1);
+    }, { passive: true });
+
+    goPage(0);
+  </script>
+</body>
+</html>
